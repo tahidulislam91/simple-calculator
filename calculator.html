@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Offline Calculator</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: #f0f2f5;
+            font-family: system-ui, sans-serif;
+            color: #172033;
+        }
+
+        .calculator {
+            width: 100%;
+            max-width: 380px;
+            padding: 24px;
+            background: #ffffff;
+            border-radius: 24px;
+            box-shadow: 0 12px 40px #00000015;
+        }
+
+        .decoration {
+            display: block;
+            width: 120px;
+            max-height: 120px;
+            object-fit: contain;
+            margin: 0 auto 16px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        h1 {
+            margin: 0 0 20px;
+            font-size: 22px;
+            font-weight: 600;
+        }
+
+        .screen {
+            padding: 18px;
+            margin-bottom: 16px;
+            background: #172033;
+            color: #ffffff;
+            border-radius: 14px;
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+
+        .expression {
+            min-height: 22px;
+            font-size: 14px;
+            color: #c1cad8;
+        }
+
+        .display {
+            display: block;
+            min-height: 48px;
+            font-size: clamp(26px, 8vw, 38px);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .keys {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        button {
+            min-height: 60px;
+            padding: 8px;
+            border: none;
+            border-radius: 12px;
+            background: #edf0f4;
+            color: #172033;
+            font: inherit;
+            font-size: 22px;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background 0.15s;
+        }
+
+        button:hover {
+            background: #dce2e9;
+        }
+
+        button:active {
+            filter: brightness(0.88);
+        }
+
+        button:focus-visible {
+            outline: 3px solid #2563eb;
+            outline-offset: 3px;
+        }
+
+        .operator {
+            background: #e0e9ff;
+            color: #1746a2;
+        }
+
+        .clear {
+            background: #ffe4e6;
+            color: #a31932;
+        }
+
+        .equals {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .equals:hover {
+            background: #1d4ed8;
+        }
+
+        .wide {
+            grid-column: span 2;
+        }
+
+        .hint {
+            margin: 18px 0 0;
+            font-size: 12px;
+            line-height: 1.6;
+            color: #596579;
+            text-align: center;
+        }
+
+        @media (max-width: 360px) {
+            .calculator {
+                padding: 16px;
+            }
+
+            button {
+                min-height: 52px;
+            }
+
+            .keys {
+                gap: 8px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="calculator" aria-label="Calculator">
+
+        <img
+            id="decoration"
+            class="decoration"
+            alt=""
+            aria-hidden="true"
+            hidden
+        >
+
+        <h1>Calculator</h1>
+
+        <div class="screen">
+            <div id="expression" class="expression"></div>
+
+            <output
+                id="display"
+                class="display"
+                aria-label="Calculator result"
+                aria-live="polite"
+                aria-atomic="true"
+            >0</output>
+        </div>
+
+        <div class="keys">
+
+            <button type="button" class="clear wide"
+                data-action="clear" aria-label="Clear">AC</button>
+
+            <button type="button"
+                data-action="backspace" aria-label="Backspace">⌫</button>
+
+            <button type="button" class="operator"
+                data-operator="/" aria-label="Divide">÷</button>
+
+            <button type="button" data-number="7">7</button>
+            <button type="button" data-number="8">8</button>
+            <button type="button" data-number="9">9</button>
+
+            <button type="button" class="operator"
+                data-operator="*" aria-label="Multiply">×</button>
+
+            <button type="button" data-number="4">4</button>
+            <button type="button" data-number="5">5</button>
+            <button type="button" data-number="6">6</button>
+
+            <button type="button" class="operator"
+                data-operator="-" aria-label="Subtract">−</button>
+
+            <button type="button" data-number="1">1</button>
+            <button type="button" data-number="2">2</button>
+            <button type="button" data-number="3">3</button>
+
+            <button type="button" class="operator"
+                data-operator="+" aria-label="Add">+</button>
+
+            <button type="button" class="wide"
+                data-number="0">0</button>
+
+            <button type="button"
+                data-number="." aria-label="Decimal point">.</button>
+
+            <button type="button" class="equals"
+                data-action="equals" aria-label="Equals">=</button>
+
+        </div>
+
+        <p class="hint">
+            Keyboard supported · Enter to calculate<br>
+            Esc to clear · Backspace to delete
+        </p>
+
+    </main>
+
+    <script>
+        "use strict";
+
+        const display = document.getElementById("display");
+        const expression = document.getElementById("expression");
+
+        const symbols = {
+            "+": "+",
+            "-": "−",
+            "*": "×",
+            "/": "÷"
+        };
+
+        let entry = "0";
+        let storedValue = null;
+        let pendingOperator = null;
+        let waitingForInput = false;
+        let hasError = false;
+
+        function updateDisplay() {
+            display.textContent = entry;
+        }
+
+        function clearCalculator() {
+            entry = "0";
+            storedValue = null;
+            pendingOperator = null;
+            waitingForInput = false;
+            hasError = false;
+            expression.textContent = "";
+            updateDisplay();
+        }
+
+        function showError(message) {
+            entry = "Error";
+            storedValue = null;
+            pendingOperator = null;
+            waitingForInput = true;
+            hasError = true;
+            expression.textContent = message;
+            updateDisplay();
+        }
+
+        function inputNumber(value) {
+            if (hasError) {
+                clearCalculator();
+            }
+
+            if (waitingForInput) {
+                if (pendingOperator === null) {
+                    expression.textContent = "";
+                }
+
+                entry = "0";
+                waitingForInput = false;
+            }
+
+            if (value === ".") {
+                if (!entry.includes(".")) {
+                    entry += ".";
+                }
+            } else if (entry === "0") {
+                entry = value;
+            } else if (entry.length < 16) {
+                entry += value;
+            }
+
+            updateDisplay();
+        }
+
+        function backspace() {
+            if (hasError) {
+                clearCalculator();
+                return;
+            }
+
+            if (waitingForInput) {
+                return;
+            }
+
+            entry = entry.slice(0, -1);
+
+            if (entry === "" || entry === "-") {
+                entry = "0";
+            }
+
+            updateDisplay();
+        }
+
+        function calculate(a, b, operator) {
+            let result;
+
+            switch (operator) {
+                case "+":
+                    result = a + b;
+                    break;
+
+                case "-":
+                    result = a - b;
+                    break;
+
+                case "*":
+                    result = a * b;
+                    break;
+
+                case "/":
+                    if (b === 0) {
+                        throw new Error("Cannot divide by zero");
+                    }
+
+                    result = a / b;
+                    break;
+
+                default:
+                    throw new Error("Invalid operation");
+            }
+
+            if (!Number.isFinite(result)) {
+                throw new Error("Result is out of range");
+            }
+
+            // Reduce common floating-point rounding artifacts.
+            return Number(result.toPrecision(14));
+        }
+
+        function chooseOperator(operator) {
+            if (hasError) {
+                return;
+            }
+
+            try {
+                if (
+                    pendingOperator !== null &&
+                    !waitingForInput
+                ) {
+                    storedValue = calculate(
+                        storedValue,
+                        Number(entry),
+                        pendingOperator
+                    );
+
+                    entry = String(storedValue);
+                } else if (storedValue === null) {
+                    storedValue = Number(entry);
+                }
+
+                pendingOperator = operator;
+                waitingForInput = true;
+
+                expression.textContent =
+                    storedValue + " " + symbols[operator];
+
+                updateDisplay();
+
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        function equals() {
+            if (
+                hasError ||
+                pendingOperator === null ||
+                waitingForInput
+            ) {
+                return;
+            }
+
+            try {
+                const first = storedValue;
+                const second = Number(entry);
+                const operator = pendingOperator;
+
+                const result = calculate(first, second, operator);
+
+                expression.textContent =
+                    first + " " + symbols[operator] +
+                    " " + second + " =";
+
+                entry = String(result);
+                storedValue = null;
+                pendingOperator = null;
+                waitingForInput = true;
+
+                updateDisplay();
+
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        // Button controls
+        document.querySelectorAll(".keys button").forEach(button => {
+            button.addEventListener("click", () => {
+                if (button.dataset.number !== undefined) {
+                    inputNumber(button.dataset.number);
+                } else if (button.dataset.operator !== undefined) {
+                    chooseOperator(button.dataset.operator);
+                } else {
+                    switch (button.dataset.action) {
+                        case "clear":
+                            clearCalculator();
+                            break;
+
+                        case "backspace":
+                            backspace();
+                            break;
+
+                        case "equals":
+                            equals();
+                            break;
+                    }
+                }
+            });
+        });
+
+        // Keyboard controls
+        document.addEventListener("keydown", event => {
+            if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                event.isComposing
+            ) {
+                return;
+            }
+
+            const key = event.key;
+
+            if (/^[0-9.]$/.test(key)) {
+                inputNumber(key);
+            } else if (["+", "-", "*", "/"].includes(key)) {
+                chooseOperator(key);
+            } else if (key === "Enter" || key === "=") {
+                equals();
+            } else if (key === "Escape" || key === "Delete") {
+                clearCalculator();
+            } else if (key === "Backspace") {
+                backspace();
+            } else {
+                return;
+            }
+
+            event.preventDefault();
+        });
+
+        // Optional local decorative image.
+        // It remains hidden if the file is missing.
+        const decoration = document.getElementById("decoration");
+
+        decoration.addEventListener("load", () => {
+            decoration.hidden = false;
+        });
+
+        decoration.addEventListener("error", () => {
+            decoration.hidden = true;
+        });
+
+        decoration.src = "./blender-calculator.png";
+    </script>
+
+</body>
+</html>
